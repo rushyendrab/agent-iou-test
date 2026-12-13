@@ -1,0 +1,60 @@
+name: Agent IOU
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, closed]
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+concurrency:
+  group: agent-iou-${{ github.event.pull_request.number }}
+jobs:
+  iou:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const MARK = '<!-- agent-iou -->';
+            const PHRASES = /(not (yet )?(tested|run|implemented|handled)|untested|placeholder|\bTODO\b|follow[- ]?up|(fix|add|handle|do|done|added) (it |this )?later|skipped|out of scope|\bassum(ed|ing)\b)/i;
+            const NEGATED = /\bno (follow[- ]?ups?|TODOs?)\b|nothing (was )?skipped/i;
+
+            const pr = context.payload.pull_request;
+            const repo = context.repo;
+            const number = pr.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: number });
+            const reviews = await github.paginate(github.rest.pulls.listReviewComments, { ...repo, pull_number: number });
+            const mine = comments.find(c => c.user.login === 'github-actions[bot]' && c.body.startsWith(MARK));
+
+            // Keep earlier items and their ticks
+            const items = new Map();
+            for (const m of (mine?.body || '').matchAll(/^- \[( |x|X)\] (.+?)\r?$/gm)) {
+              items.set(m[2], m[1] !== ' ');
+            }
+
+            const texts = [pr.body, ...[...comments, ...reviews].filter(c => c !== mine).map(c => c.body)];
+            for (const text of texts) {
+              for (const raw of (text || '').replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
+                const line = raw.replace(/^[\s>*#-]+(\[.\] )?/, '').replace(/@/g, '').trim().slice(0, 200);
+                if (PHRASES.test(line) && !NEGATED.test(line) && !items.has(line)) items.set(line, false);
+              }
+            }
+            if (!items.size) return;
+
+            const body = [MARK, '### Unfinished business', 'Tick what is done. Unticked items become issues on merge.', '',
+              ...[...items].map(([t, done]) => `- [${done ? 'x' : ' '}] ${t}`)].join('\n');
+
+            if (context.payload.action !== 'closed') {
+              if (!mine) await github.rest.issues.createComment({ ...repo, issue_number: number, body });
+              else if (mine.body !== body) await github.rest.issues.updateComment({ ...repo, comment_id: mine.id, body });
+              return;
+            }
+            if (!pr.merged) return;
+
+            const existing = await github.paginate(github.rest.issues.listForRepo, { ...repo, labels: 'iou', state: 'all' });
+            for (const [text, done] of items) {
+              const title = `IOU from #${number}: ${text}`.slice(0, 250);
+              if (done || existing.some(i => i.title === title)) continue;
+              await github.rest.issues.create({ ...repo, title, labels: ['iou'],
+                body: `Left open when #${number} was merged:\n\n> ${text}` });
+            }
