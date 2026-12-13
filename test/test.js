@@ -19,14 +19,15 @@ const github = {
   },
   paginate: async k => (k === 'c' ? [...comments] : []),
 };
-const body = 'Tests not run\nDocs skipped\n\n```\nTODO inside code\n```';
+const body = 'Tests not run\nDocs skipped\nTODO wrong match\n\n```\nTODO inside code\n```';
 const pr = action => run('github', 'context', src)(github,
   { repo: {}, payload: { action, pull_request: { number: 1, merged: true, body } } });
 
 (async () => {
   await pr('opened');
   const list = comments[comments.length - 1];
-  list.body = list.body.replace('- [ ] Docs skipped', '- [x] Docs skipped');
+  list.body = list.body.replace('- [ ] Docs skipped', '- [x] Docs skipped')
+    .replace('TODO wrong match', '~~TODO wrong match~~');
   await pr('closed');
   assert.deepStrictEqual(issues.map(i => i.title),
     ['IOU from #1: Tests not run', 'IOU from #1: add retry logic']);

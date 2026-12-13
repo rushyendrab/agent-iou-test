@@ -33,6 +33,10 @@ It reads the PR description, plus comments from owners, members, collaborators a
 
 The checklist updates when the PR is opened, edited or pushed to. A new comment appears on the next update or at merge.
 
+## Dismiss a wrong item
+
+Edit the bot comment and wrap the item in `~~`, like `- [ ] ~~not a real task~~`.
+
 ## Example
 
 A PR says `Tests not run`. Tick it if you ran them. Leave it unticked and merging creates the issue `IOU from #12: Tests not run`.
