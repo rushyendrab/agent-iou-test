@@ -1,15 +1,51 @@
 # Agent IOU
 
-Turns unfinished business in pull requests into tracked issues.
+Your coding agent said "tests not run". Did anyone notice?
 
-## How it works
-1. It finds lines like "tests not run" or "placeholder" in PR descriptions and comments.
-2. It lists them as a checklist in a PR comment.
-3. Anything still unticked at merge becomes an issue labeled `iou`.
+Agent IOU lists unfinished business from a pull request as a checklist, and turns whatever is still unticked at merge into issues.
 
 ## Install
-Copy `.github/workflows/agent-iou.yml` into your repository.
+
+Create `.github/workflows/iou.yml` in your repository:
+
+```yaml
+name: IOU
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, closed]
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+jobs:
+  iou:
+    uses: rushyendrab/agent-iou-test/.github/workflows/agent-iou.yml@v1
+```
+
+## What gets picked up
+
+| Source | Example |
+|---|---|
+| Phrases | `tests not run`, `placeholder`, `follow-up`, `TODO`, `skipped` |
+| Command | `/iou add retry logic` |
+
+It reads the PR description, plus comments from owners, members, collaborators and known agent bots. Code blocks are ignored.
+
+The checklist updates when the PR is opened, edited or pushed to. A new comment appears on the next update or at merge.
+
+## Example
+
+A PR says `Tests not run`. Tick it if you ran them. Leave it unticked and merging creates the issue `IOU from #12: Tests not run`.
 
 ## Limits
-English phrases only. PRs from forks are not supported.
-fourth test
+
+- English phrases only, so expect some misses and false matches.
+- PRs from forks are not supported.
+
+## Releases
+
+| Stage | How | Use as |
+|---|---|---|
+| Test | every PR runs `node test/test.js` | branch name |
+| Preprod | tag `v1.1.0-rc.1` | `@v1.1.0-rc.1` |
+| Prod | tag `v1.1.0`, approve in Actions | `@v1` |

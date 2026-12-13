@@ -2,6 +2,7 @@ name: Agent IOU
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, closed]
+  workflow_call:
 permissions:
   contents: read
   pull-requests: write
@@ -32,11 +33,22 @@ jobs:
               items.set(m[2], m[1] !== ' ');
             }
 
-            const texts = [pr.body, ...[...comments, ...reviews].filter(c => c !== mine).map(c => c.body)];
-            for (const text of texts) {
-              for (const raw of (text || '').replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
-                const line = raw.replace(/^[\s>*#-]+(\[.\] )?/, '').replace(/@/g, '').trim().slice(0, 200);
-                if (PHRASES.test(line) && !NEGATED.test(line) && !items.has(line)) items.set(line, false);
+            // Only the description, trusted people and known agent bots count
+            const TRUSTED = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+            const BOTS = ['Copilot', 'copilot-swe-agent[bot]', 'claude[bot]', 'chatgpt-codex-connector[bot]'];
+            const trusted = [...comments, ...reviews].filter(c =>
+              c !== mine && (TRUSTED.includes(c.author_association) || BOTS.includes(c.user.login)));
+
+            for (const text of [pr.body, ...trusted.map(c => c.body)]) {
+              const clean = (text || '')
+                .replace(/<!--[\s\S]*?-->/g, '')
+                .replace(/^[ \t]*(```|~~~)[\s\S]*?(^[ \t]*\1|(?![\s\S]))/gm, '');
+              for (const raw of clean.split('\n')) {
+                const command = raw.match(/^\s*\/iou\s+(.+)/i);
+                const line = (command ? command[1] : raw.replace(/^[\s>*#-]+(\[.\] )?/, ''))
+                  .replace(/@/g, '').trim().slice(0, 200);
+                const wanted = command || (PHRASES.test(line) && !NEGATED.test(line));
+                if (line && wanted && !items.has(line)) items.set(line, false);
               }
             }
             if (!items.size) return;
